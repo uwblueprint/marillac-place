@@ -95,7 +95,15 @@ const assignedTaskResolver = {
       }
     ): Promise<AssignedTask[]> => {
       const weekStartDate = new Date(weekStart);
-      await ensureWeeklyTasksCarriedOver(weekStartDate);
+      if (Number.isNaN(weekStartDate.getTime())) {
+        throw new Error("Invalid weekStart date");
+      }
+      if (
+        getStartOfWeek(weekStartDate).getTime() ===
+        getStartOfWeek(new Date()).getTime()
+      ) {
+        await ensureWeeklyTasksCarriedOver(weekStartDate);
+      }
 
       return db.assignedTask.findMany({
         where: {

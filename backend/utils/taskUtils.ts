@@ -6,6 +6,7 @@ import {
   startOfDay,
 } from "date-fns";
 import {
+  Prisma,
   Task,
   DayPreference,
   TimePreference,
@@ -146,11 +147,50 @@ export async function assignTasksToParticipants(
   );
 }
 
+class RolloverAlreadyCompletedError extends Error {}
+
+async function saveParticipantRollover(
+  pid: number,
+  weekStart: Date,
+  assignments: Prisma.AssignedTaskCreateManyInput[]
+): Promise<void> {
+  try {
+    await db.$transaction(async (tx) => {
+      try {
+        await tx.weeklyTaskRollover.create({
+          data: {
+            pid,
+            week_start: weekStart,
+          },
+        });
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === "P2002"
+        ) {
+          throw new RolloverAlreadyCompletedError();
+        }
+        throw error;
+      }
+
+      if (assignments.length > 0) {
+        await tx.assignedTask.createMany({
+          data: assignments,
+        });
+      }
+    });
+  } catch (error) {
+    if (error instanceof RolloverAlreadyCompletedError) {
+      return;
+    }
+    throw error;
+  }
+}
+
 export async function carryOverTasks(
   targetDate: Date = new Date()
 ): Promise<void> {
   const targetWeekStart = getStartOfWeek(targetDate);
-  const targetWeekEnd = getEndOfWeek(targetWeekStart);
 
   const participants = await db.participant.findMany({
     where: {
@@ -168,62 +208,69 @@ export async function carryOverTasks(
 
   await Promise.all(
     participants.map(async (participant) => {
-      const existingCount = await db.assignedTask.count({
+      const existingRollover = await db.weeklyTaskRollover.findUnique({
         where: {
-          pid: participant.pid,
-          start_date: { lte: targetWeekEnd },
-          end_date: { gte: targetWeekStart },
+          pid_week_start: {
+            pid: participant.pid,
+            week_start: targetWeekStart,
+          },
         },
       });
 
-      if (existingCount > 0) {
+      if (existingRollover) {
         return;
       }
 
-      const lastTask = await db.assignedTask.findFirst({
-        where: {
-          pid: participant.pid,
-          start_date: { lt: targetWeekStart },
-        },
-        orderBy: { start_date: "desc" },
-      });
+      const [lastTask, lastRollover] = await Promise.all([
+        db.assignedTask.findFirst({
+          where: {
+            pid: participant.pid,
+            start_date: { lt: targetWeekStart },
+          },
+          orderBy: { start_date: "desc" },
+          select: { start_date: true },
+        }),
+        db.weeklyTaskRollover.findFirst({
+          where: {
+            pid: participant.pid,
+            week_start: { lt: targetWeekStart },
+          },
+          orderBy: { week_start: "desc" },
+          select: { week_start: true },
+        }),
+      ]);
 
-      if (!lastTask) {
-        await assignTasksToParticipants(
-          requiredTasks,
-          [participant.pid],
-          targetWeekStart
-        );
-        return;
-      }
+      let assignmentsToCreate: Prisma.AssignedTaskCreateManyInput[] = [];
 
-      const sourceWeekStart = getStartOfWeek(lastTask.start_date);
-      const sourceWeekEnd = getEndOfWeek(sourceWeekStart);
+      if (lastTask || lastRollover) {
+        const lastTaskWeek = lastTask
+          ? getStartOfWeek(lastTask.start_date)
+          : null;
+        const lastRolloverWeek = lastRollover ? lastRollover.week_start : null;
+        let sourceWeekStart = (lastTaskWeek ?? lastRolloverWeek)!;
+        if (
+          lastTaskWeek &&
+          lastRolloverWeek &&
+          lastRolloverWeek.getTime() > lastTaskWeek.getTime()
+        ) {
+          sourceWeekStart = lastRolloverWeek;
+        }
+        const sourceWeekEnd = getEndOfWeek(sourceWeekStart);
 
-      const sourceTasks = await db.assignedTask.findMany({
-        where: {
-          pid: participant.pid,
-          start_date: { lte: sourceWeekEnd },
-          end_date: { gte: sourceWeekStart },
-        },
-        orderBy: { start_date: "asc" },
-      });
+        const sourceTasks = await db.assignedTask.findMany({
+          where: {
+            pid: participant.pid,
+            start_date: { lte: sourceWeekEnd },
+            end_date: { gte: sourceWeekStart },
+          },
+          orderBy: { start_date: "asc" },
+        });
 
-      if (sourceTasks.length === 0) {
-        await assignTasksToParticipants(
-          requiredTasks,
-          [participant.pid],
-          targetWeekStart
-        );
-        return;
-      }
+        const sourceEST = getESTDate(sourceWeekStart);
+        const targetEST = getESTDate(targetWeekStart);
+        const dayDiff = differenceInCalendarDays(targetEST, sourceEST);
 
-      const sourceEST = getESTDate(sourceWeekStart);
-      const targetEST = getESTDate(targetWeekStart);
-      const dayDiff = differenceInCalendarDays(targetEST, sourceEST);
-
-      await Promise.all(
-        sourceTasks.map(async (task) => {
+        assignmentsToCreate = sourceTasks.flatMap((task) => {
           const taskStartEST = getESTDate(task.start_date);
           const taskEndEST = getESTDate(task.end_date);
           const newStartEST = addDays(taskStartEST, dayDiff);
@@ -232,11 +279,11 @@ export async function carryOverTasks(
           const newEndDate = getUTCDate(newEndEST);
 
           if (participant.departure && newStartDate >= participant.departure) {
-            return;
+            return [];
           }
 
-          await db.assignedTask.create({
-            data: {
+          return [
+            {
               pid: participant.pid,
               tid: task.tid,
               name: task.name,
@@ -248,8 +295,37 @@ export async function carryOverTasks(
               start_date: newStartDate,
               end_date: newEndDate,
             },
+          ];
+        });
+      } else {
+        assignmentsToCreate = requiredTasks.flatMap((task) => {
+          const startAndEndDates = buildStartAndEndDates(task, targetWeekStart);
+          return startAndEndDates.flatMap(({ startDate, endDate }) => {
+            if (participant.departure && startDate >= participant.departure) {
+              return [];
+            }
+            return [
+              {
+                pid: participant.pid,
+                tid: task.tid,
+                name: task.name,
+                type: task.type,
+                value: task.value,
+                penalty: task.penalty,
+                comment: task.comment,
+                status: TaskStatus.ASSIGNED,
+                start_date: startDate,
+                end_date: endDate,
+              },
+            ];
           });
-        })
+        });
+      }
+
+      await saveParticipantRollover(
+        participant.pid,
+        targetWeekStart,
+        assignmentsToCreate
       );
     })
   );

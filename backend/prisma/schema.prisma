@@ -102,6 +102,7 @@ model Participant {
   EarnedCustomBadge    EarnedCustomBadge[]
   AchievedBadgeLevel   AchievedBadgeLevel[]
   BadgeLevelProgress   BadgeLevelProgress[]
+  WeeklyTaskRollover   WeeklyTaskRollover[]
 
   @@map("participant")
 }
@@ -198,6 +199,17 @@ model AssignedTask {
   participant Participant @relation(fields: [pid], references: [pid], onDelete: Cascade, onUpdate: Cascade)
 
   @@map("assigned_task")
+}
+
+model WeeklyTaskRollover {
+  pid        Int
+  week_start DateTime
+  created_at DateTime @default(now())
+
+  participant Participant @relation(fields: [pid], references: [pid], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([pid, week_start])
+  @@map("weekly_task_rollover")
 }
 
 model CustomBadge {
