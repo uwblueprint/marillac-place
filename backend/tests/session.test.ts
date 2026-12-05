@@ -7,6 +7,7 @@ import {
   getSessionFromHeader,
   InvalidTokenError,
   Session,
+  signSession,
 } from "../utils/authUtils";
 
 const SECRET = "test-jwt-secret";
@@ -300,10 +301,56 @@ async function testGetSessionQuery(): Promise<void> {
   );
 }
 
-async function testMiddleware(): Promise<void> {
-  console.log("auth middleware (NODE_ENV=production)");
-  const previousNodeEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = "production";
+async function testSignedSessionsRoundTrip(): Promise<void> {
+  console.log("tokens we issue are tokens we accept");
+  const sessions: Session[] = [
+    { role: ROLES.ADMIN, pid: null },
+    { role: ROLES.RELIEF, pid: null },
+    { role: ROLES.PARTICIPANT, pid: PID },
+  ];
+  await checkAll(
+    sessions.map(
+      (session): Check => [
+        `signSession(${JSON.stringify(session)}) round-trips`,
+        () => {
+          const token = signSession(session);
+          assert.deepStrictEqual(getSessionFromHeader(bearer(token)), session);
+        },
+      ]
+    )
+  );
+
+  // participantLogin needs the database; it builds its token with the same
+  // typed signSession call, so the compiler holds it to the Session shape.
+  const { default: loginResolver } = await import(
+    "../gql/resolvers/loginResolver"
+  );
+  const passwords = {
+    [ROLES.ADMIN]: "admin-test-password",
+    [ROLES.RELIEF]: "relief-test-password",
+  };
+  process.env.ADMIN_STAFF_PASSWORD = passwords[ROLES.ADMIN];
+  process.env.RELIEF_STAFF_PASSWORD = passwords[ROLES.RELIEF];
+  await checkAll(
+    ([ROLES.ADMIN, ROLES.RELIEF] as const).map(
+      (role): Check => [
+        `adminLogin as ${role} → accepted ${role} session`,
+        async () => {
+          const { token } = await loginResolver.Mutation.adminLogin(undefined, {
+            role,
+            password: passwords[role],
+          });
+          assert.deepStrictEqual(getSessionFromHeader(bearer(token)), {
+            role,
+            pid: null,
+          });
+        },
+      ]
+    )
+  );
+}
+
+async function runMiddlewareChecks(): Promise<void> {
   const { default: getMiddleware } = await import("../gql/middleware");
   const { Query } = getMiddleware();
   const RESOLVED = "resolved";
@@ -394,7 +441,17 @@ async function testMiddleware(): Promise<void> {
       ]
     )
   );
-  process.env.NODE_ENV = previousNodeEnv;
+}
+
+async function testMiddleware(): Promise<void> {
+  console.log("auth middleware (NODE_ENV=production)");
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    await runMiddlewareChecks();
+  } finally {
+    process.env.NODE_ENV = previousNodeEnv;
+  }
 }
 
 async function run(): Promise<void> {
@@ -403,6 +460,7 @@ async function run(): Promise<void> {
   await testRejectedTokens();
   await testServerSideErrors();
   await testGetSessionQuery();
+  await testSignedSessionsRoundTrip();
   await testMiddleware();
 
   const { default: db } = await import("../prisma");

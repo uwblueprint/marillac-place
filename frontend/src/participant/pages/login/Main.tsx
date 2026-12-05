@@ -7,7 +7,6 @@ import { PARTICIPANT } from "../../../constants/roles";
 import { PARTICIPANT_LOGIN } from "../../../gql/loginRequests";
 import * as ROUTES from "../../../constants/routes";
 import LoadingScreen from "../../../ui/screens/LoadingScreen";
-import ErrorScreen from "../../../ui/screens/ErrorScreen";
 import WidgetContainer from "../../../ui/containers/WidgetContainer";
 import NumberInput from "../../../ui/inputs/NumberInput";
 import PasswordInput from "../../../ui/inputs/PasswordInput";
@@ -16,7 +15,7 @@ import OrangeButton from "../../../ui/buttons/OrangeButton";
 export default function ParticipantsLoginPage() {
   const navigate = useNavigate();
 
-  const sessionState = useSession();
+  const sessionState = useSession([PARTICIPANT]);
   const [error, setError] = useState("");
 
   const [id, setId] = useState<number | null>(null);
@@ -48,16 +47,14 @@ export default function ParticipantsLoginPage() {
     return <LoadingScreen />;
   }
 
-  if (sessionState.status === "error") {
-    return <ErrorScreen message={sessionState.message} />;
-  }
-
-  if (
-    sessionState.session !== null &&
-    sessionState.session.role === PARTICIPANT
-  ) {
+  if (sessionState.status === "done" && sessionState.session !== null) {
     return <Navigate to={ROUTES.PARTICIPANTS_HOME_PAGE} replace />;
   }
+
+  // The session check only decides whether to skip this page, so if it fails
+  // we still show the form (signing in replaces whatever token is stored).
+  const shownError =
+    error || (sessionState.status === "error" ? sessionState.message : "");
 
   return (
     <Flex
@@ -105,14 +102,14 @@ export default function ParticipantsLoginPage() {
             />
           </Flex>
 
-          {error && (
+          {shownError && (
             <Text
               textStyle="b1"
               fontWeight="500"
               color="indicate.brightRed"
               mt="5px"
             >
-              {error}
+              {shownError}
             </Text>
           )}
 

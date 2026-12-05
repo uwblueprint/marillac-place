@@ -21,11 +21,9 @@ export default function AdminRoute({ children }: AdminRouteProps) {
   const [populatingContext, setPopulatingContext] = useState(true);
   const [error, setError] = useState("");
 
-  const sessionState = useSession();
+  const sessionState = useSession([ADMIN, RELIEF]);
   const staffRole =
-    sessionState.status === "done" &&
-    sessionState.session !== null &&
-    [ADMIN, RELIEF].includes(sessionState.session.role)
+    sessionState.status === "done" && sessionState.session !== null
       ? sessionState.session.role
       : null;
 

@@ -6,7 +6,6 @@ import { ADMIN_LOGIN } from "../../../gql/loginRequests";
 import useSession from "../../../hooks/useSession";
 import * as ROUTES from "../../../constants/routes";
 import LoadingScreen from "../../../ui/screens/LoadingScreen";
-import ErrorScreen from "../../../ui/screens/ErrorScreen";
 import { ADMIN, RELIEF } from "../../../constants/roles";
 import WidgetContainer from "../../../ui/containers/WidgetContainer";
 import DropdownInput from "../../../ui/inputs/DropdownInput";
@@ -16,7 +15,7 @@ import OrangeButton from "../../../ui/buttons/OrangeButton";
 export default function AdminLoginPage() {
   const navigate = useNavigate();
 
-  const sessionState = useSession();
+  const sessionState = useSession([ADMIN, RELIEF]);
   const [error, setError] = useState("");
 
   const [role, setRole] = useState("");
@@ -48,16 +47,14 @@ export default function AdminLoginPage() {
     return <LoadingScreen />;
   }
 
-  if (sessionState.status === "error") {
-    return <ErrorScreen message={sessionState.message} />;
-  }
-
-  if (
-    sessionState.session !== null &&
-    [ADMIN, RELIEF].includes(sessionState.session.role)
-  ) {
+  if (sessionState.status === "done" && sessionState.session !== null) {
     return <Navigate to={ROUTES.ADMIN_HOME_PAGE} replace />;
   }
+
+  // The session check only decides whether to skip this page, so if it fails
+  // we still show the form (signing in replaces whatever token is stored).
+  const shownError =
+    error || (sessionState.status === "error" ? sessionState.message : "");
 
   return (
     <Flex
@@ -112,9 +109,9 @@ export default function AdminLoginPage() {
               update_action={setPassword}
             />
 
-            {error && (
+            {shownError && (
               <Text textStyle="b1" fontWeight="600" color="indicate.brightRed">
-                {error}
+                {shownError}
               </Text>
             )}
           </Flex>

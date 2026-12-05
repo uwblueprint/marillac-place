@@ -1,10 +1,11 @@
 import jwt, { JsonWebTokenError } from "jsonwebtoken";
 import * as ROLES from "../constants/roles";
 
-export type Session = {
-  role: string;
-  pid: number | null;
-};
+export type Session =
+  | { role: typeof ROLES.ADMIN | typeof ROLES.RELIEF; pid: null }
+  | { role: typeof ROLES.PARTICIPANT; pid: number };
+
+const SESSION_DURATION = "12h";
 
 // The client sent a token we can't accept (missing, malformed, expired, or
 // signed with another key). Callers treat this as "not logged in". Any other
@@ -15,6 +16,19 @@ export function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error("JWT_SECRET is not set");
   return secret;
+}
+
+// The only place session tokens are created; verifyToken is the only place
+// they are read. Keep the two in step.
+export function signSession(session: Session): string {
+  const payload =
+    session.role === ROLES.PARTICIPANT
+      ? { role: session.role, pid: session.pid }
+      : { role: session.role };
+  return jwt.sign(payload, getJwtSecret(), {
+    algorithm: "HS256",
+    expiresIn: SESSION_DURATION,
+  });
 }
 
 export function getBearerToken(authHeader: string | undefined): string | null {
@@ -38,7 +52,7 @@ export function verifyToken(token: string): Session {
     throw err;
   }
 
-  // Only our login resolvers hold the key, so a validly signed token with an
+  // Only signSession holds the key, so a validly signed token with an
   // unexpected shape means the signing side is broken, not that the client is.
   if (typeof payload === "string") {
     throw new Error("token payload is not an object");

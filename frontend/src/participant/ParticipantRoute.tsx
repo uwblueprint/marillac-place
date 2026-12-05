@@ -20,13 +20,11 @@ export default function ParticipantRoute({ children }: ParticipantRouteProps) {
   const [populatingContext, setPopulatingContext] = useState(true);
   const [error, setError] = useState("");
 
-  const sessionState = useSession();
-  const isParticipant =
+  const sessionState = useSession([PARTICIPANT]);
+  const pid =
     sessionState.status === "done" &&
     sessionState.session !== null &&
-    sessionState.session.role === PARTICIPANT;
-  const pid =
-    sessionState.status === "done" && sessionState.session !== null
+    sessionState.session.role === PARTICIPANT
       ? sessionState.session.pid
       : null;
 
@@ -53,18 +51,14 @@ export default function ParticipantRoute({ children }: ParticipantRouteProps) {
   });
 
   useEffect(() => {
-    if (isParticipant) {
-      if (pid === null) {
-        setError("unable to retrieve participant id, please login again");
-      } else {
-        participantContext.setPid(pid);
-        getParticipantByPid({ variables: { pid } });
-      }
+    if (pid !== null) {
+      participantContext.setPid(pid);
+      getParticipantByPid({ variables: { pid } });
       setPopulatingContext(false);
     }
-  }, [isParticipant, pid]);
+  }, [pid]);
 
-  if (sessionState.status === "done" && !isParticipant) {
+  if (sessionState.status === "done" && pid === null) {
     return <Navigate to={PARTICIPANTS_LOGIN_PAGE} replace />;
   }
 
