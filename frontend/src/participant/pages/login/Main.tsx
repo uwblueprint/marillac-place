@@ -1,12 +1,13 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { Flex, Text } from "@chakra-ui/react";
 import { useMutation } from "@apollo/client";
-import { verifyRole } from "../../../helpers/verifyRole";
+import useSession from "../../../hooks/useSession";
 import { PARTICIPANT } from "../../../constants/roles";
 import { PARTICIPANT_LOGIN } from "../../../gql/loginRequests";
 import * as ROUTES from "../../../constants/routes";
 import LoadingScreen from "../../../ui/screens/LoadingScreen";
+import ErrorScreen from "../../../ui/screens/ErrorScreen";
 import WidgetContainer from "../../../ui/containers/WidgetContainer";
 import NumberInput from "../../../ui/inputs/NumberInput";
 import PasswordInput from "../../../ui/inputs/PasswordInput";
@@ -15,8 +16,7 @@ import OrangeButton from "../../../ui/buttons/OrangeButton";
 export default function ParticipantsLoginPage() {
   const navigate = useNavigate();
 
-  const [loggedIn, setLoggedIn] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const sessionState = useSession();
   const [error, setError] = useState("");
 
   const [id, setId] = useState<number | null>(null);
@@ -35,17 +35,6 @@ export default function ParticipantsLoginPage() {
     }
   );
 
-  useEffect(() => {
-    const authenticate = async () => {
-      const isAuthenticated = await verifyRole([PARTICIPANT]);
-      if (isAuthenticated) {
-        setLoggedIn(true);
-      }
-      setLoading(false);
-    };
-    authenticate();
-  }, []);
-
   const handleSubmit = () => {
     setError("");
     if (!id || !password) {
@@ -55,11 +44,18 @@ export default function ParticipantsLoginPage() {
     }
   };
 
-  if (loading || participantLoginLoading) {
+  if (sessionState.status === "loading" || participantLoginLoading) {
     return <LoadingScreen />;
   }
 
-  if (loggedIn) {
+  if (sessionState.status === "error") {
+    return <ErrorScreen message={sessionState.message} />;
+  }
+
+  if (
+    sessionState.session !== null &&
+    sessionState.session.role === PARTICIPANT
+  ) {
     return <Navigate to={ROUTES.PARTICIPANTS_HOME_PAGE} replace />;
   }
 

@@ -16,6 +16,7 @@ import participantResolver from "./resolvers/participantResolver";
 import noteResolver from "./resolvers/noteResolver";
 import announcementResolver from "./resolvers/announcementResolver";
 import loginResolver from "./resolvers/loginResolver";
+import sessionResolver from "./resolvers/sessionResolver";
 import taskResolver from "./resolvers/taskResolver";
 import customBadgeResolver from "./resolvers/customBadgeResolver";
 import assignedTaskResolver from "./resolvers/assignedTaskResolver";
@@ -38,6 +39,7 @@ export default function getSchema() {
     resolvers: merge(
       scalarResolvers,
       loginResolver,
+      sessionResolver,
       noteResolver,
       announcementResolver,
       reportRecipientResolver,

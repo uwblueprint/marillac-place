@@ -2,7 +2,7 @@ import React, { useEffect, useState, useContext } from "react";
 import { Navigate } from "react-router-dom";
 import { Flex } from "@chakra-ui/react";
 import { useLazyQuery } from "@apollo/client";
-import { getParticipantId, verifyRole } from "../helpers/verifyRole";
+import useSession from "../hooks/useSession";
 import { PARTICIPANT } from "../constants/roles";
 import LoadingScreen from "../ui/screens/LoadingScreen";
 import { PARTICIPANTS_LOGIN_PAGE } from "../constants/routes";
@@ -18,11 +18,17 @@ type ParticipantRouteProps = {
 export default function ParticipantRoute({ children }: ParticipantRouteProps) {
   const participantContext = useContext(ParticipantContext);
   const [populatingContext, setPopulatingContext] = useState(true);
-
-  const [authorized, setAuthorized] = useState(false);
-  const [authorizing, setAuthorizing] = useState(true);
-
   const [error, setError] = useState("");
+
+  const sessionState = useSession();
+  const isParticipant =
+    sessionState.status === "done" &&
+    sessionState.session !== null &&
+    sessionState.session.role === PARTICIPANT;
+  const pid =
+    sessionState.status === "done" && sessionState.session !== null
+      ? sessionState.session.pid
+      : null;
 
   const [getParticipantByPid] = useLazyQuery(GET_PARTICIPANT_BY_PID, {
     onCompleted: (data) => {
@@ -47,35 +53,23 @@ export default function ParticipantRoute({ children }: ParticipantRouteProps) {
   });
 
   useEffect(() => {
-    const authorize = async () => {
-      const isParticipant = await verifyRole([PARTICIPANT]);
-      if (isParticipant) {
-        setAuthorized(true);
+    if (isParticipant) {
+      if (pid === null) {
+        setError("unable to retrieve participant id, please login again");
+      } else {
+        participantContext.setPid(pid);
+        getParticipantByPid({ variables: { pid } });
       }
-      setAuthorizing(false);
-    };
-    authorize();
-  }, []);
-
-  useEffect(() => {
-    if (!authorizing && authorized) {
-      const populateContext = async () => {
-        const pid = await getParticipantId();
-        if (pid === null) {
-          setError("unable to retrieve participant id, please login again");
-        } else {
-          participantContext.setPid(pid);
-          getParticipantByPid({ variables: { pid } });
-        }
-        setPopulatingContext(false);
-      };
-      populateContext();
+      setPopulatingContext(false);
     }
-  }, [authorizing, authorized]);
+  }, [isParticipant, pid]);
 
-  if (!authorizing && !authorized) {
+  if (sessionState.status === "done" && !isParticipant) {
     return <Navigate to={PARTICIPANTS_LOGIN_PAGE} replace />;
   }
+
+  const sessionError =
+    sessionState.status === "error" ? sessionState.message : "";
 
   return (
     <Flex w="100vw" h="100vh" alignItems="flex-start" justifyContent="center">
@@ -100,9 +94,9 @@ export default function ParticipantRoute({ children }: ParticipantRouteProps) {
           gap="8px"
           bg="background.participant"
         >
-          {error ? (
-            <ErrorScreen message={error} />
-          ) : authorizing || populatingContext ? (
+          {sessionError || error ? (
+            <ErrorScreen message={sessionError || error} />
+          ) : sessionState.status === "loading" || populatingContext ? (
             <LoadingScreen />
           ) : (
             children
