@@ -1,6 +1,6 @@
-import jwt from "jsonwebtoken";
 import { GraphQLResolveInfo } from "graphql";
 import * as ROLES from "../constants/roles";
+import { getSessionFromHeader } from "../utils/authUtils";
 
 type ResolverFunction = (
   parent: unknown,
@@ -8,11 +8,6 @@ type ResolverFunction = (
   context: { req: { headers: { authorization?: string } } },
   info: GraphQLResolveInfo
 ) => Promise<unknown> | unknown;
-
-interface JWTPayload {
-  role: string;
-  [key: string]: unknown;
-}
 
 function verifyRole(allowedRoles: string[]) {
   return async function verifyRoleMiddleware(
@@ -27,32 +22,24 @@ function verifyRole(allowedRoles: string[]) {
       return resolve(parent, args, context, info);
     } // remove before prod
 
-    const authHeader = context.req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer")) {
-      throw new Error("missing or invalid authorization header");
+    const session = getSessionFromHeader(context.req.headers.authorization);
+    if (session === null) {
+      throw new Error("missing, invalid or expired token");
     }
 
-    try {
-      const TOKEN = authHeader.split(" ")[1];
-      const JWT_SECRET = process.env.JWT_SECRET ?? "";
-      const DATA = jwt.verify(TOKEN, JWT_SECRET) as JWTPayload;
-      const { role, pid } = DATA;
-
-      if (!allowedRoles.includes(role)) {
-        throw new Error("request is not authorized");
-      }
-
-      if (role === ROLES.PARTICIPANT) {
-        const requestedPid = args.pid;
-        if (!requestedPid || requestedPid !== pid) {
-          throw new Error("participant is not authenticated");
-        }
-      }
-
-      return resolve(parent, args, context, info);
-    } catch (err) {
-      throw new Error("invalid or expired token");
+    const { role, pid } = session;
+    if (!allowedRoles.includes(role)) {
+      throw new Error("request is not authorized");
     }
+
+    if (role === ROLES.PARTICIPANT) {
+      const requestedPid = args.pid;
+      if (!requestedPid || requestedPid !== pid) {
+        throw new Error("participant is not authenticated");
+      }
+    }
+
+    return resolve(parent, args, context, info);
   };
 }
 

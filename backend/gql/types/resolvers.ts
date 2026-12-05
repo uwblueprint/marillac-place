@@ -2,6 +2,8 @@ import { gql } from "apollo-server-express";
 
 const resolvers = gql`
   type Query {
+    getSession: Session
+
     getNotes: [Note!]!
 
     getReportRecipients: [ReportRecipient!]!

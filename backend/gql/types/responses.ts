@@ -5,6 +5,11 @@ const responses = gql`
     token: String!
   }
 
+  type Session {
+    role: String!
+    pid: Int
+  }
+
   type GetWeeklyEarningsResponse {
     SUNDAY: Int!
     MONDAY: Int!

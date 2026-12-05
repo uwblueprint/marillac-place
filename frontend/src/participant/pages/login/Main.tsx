@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { Flex, Text } from "@chakra-ui/react";
 import { useMutation } from "@apollo/client";
-import { verifyRole } from "../../../helpers/verifyRole";
+import useSession from "../../../hooks/useSession";
 import { PARTICIPANT } from "../../../constants/roles";
 import { PARTICIPANT_LOGIN } from "../../../gql/loginRequests";
 import * as ROUTES from "../../../constants/routes";
@@ -15,8 +15,7 @@ import OrangeButton from "../../../ui/buttons/OrangeButton";
 export default function ParticipantsLoginPage() {
   const navigate = useNavigate();
 
-  const [loggedIn, setLoggedIn] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const sessionState = useSession([PARTICIPANT]);
   const [error, setError] = useState("");
 
   const [id, setId] = useState<number | null>(null);
@@ -35,17 +34,6 @@ export default function ParticipantsLoginPage() {
     }
   );
 
-  useEffect(() => {
-    const authenticate = async () => {
-      const isAuthenticated = await verifyRole([PARTICIPANT]);
-      if (isAuthenticated) {
-        setLoggedIn(true);
-      }
-      setLoading(false);
-    };
-    authenticate();
-  }, []);
-
   const handleSubmit = () => {
     setError("");
     if (!id || !password) {
@@ -55,13 +43,18 @@ export default function ParticipantsLoginPage() {
     }
   };
 
-  if (loading || participantLoginLoading) {
+  if (sessionState.status === "loading" || participantLoginLoading) {
     return <LoadingScreen />;
   }
 
-  if (loggedIn) {
+  if (sessionState.status === "done" && sessionState.session !== null) {
     return <Navigate to={ROUTES.PARTICIPANTS_HOME_PAGE} replace />;
   }
+
+  // The session check only decides whether to skip this page, so if it fails
+  // we still show the form (signing in replaces whatever token is stored).
+  const shownError =
+    error || (sessionState.status === "error" ? sessionState.message : "");
 
   return (
     <Flex
@@ -109,14 +102,14 @@ export default function ParticipantsLoginPage() {
             />
           </Flex>
 
-          {error && (
+          {shownError && (
             <Text
               textStyle="b1"
               fontWeight="500"
               color="indicate.brightRed"
               mt="5px"
             >
-              {error}
+              {shownError}
             </Text>
           )}
 

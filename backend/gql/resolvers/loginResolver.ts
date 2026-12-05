@@ -1,10 +1,10 @@
-import jwt from "jsonwebtoken";
 import { Participant } from "@prisma/client";
 import * as ROLES from "../../constants/roles";
 import { LOGIN } from "../../constants/systemBadges";
 import db from "../../prisma";
 import { updateBadgeLevelProgress } from "../../utils/badgeUtils";
 import { getEndOfDay, getStartOfDay } from "../../utils/dateUtils";
+import { signSession } from "../../utils/authUtils";
 
 type LoginResponse = {
   token: string;
@@ -34,11 +34,7 @@ const loginResolver = {
       const validPassword: boolean = password === expectedPassword;
       if (!validPassword) throw new Error("incorrect password");
 
-      const jwtSecretKey = process.env.JWT_SECRET ?? "";
-      if (!jwtSecretKey) throw new Error("jwt key missing");
-
-      const token = jwt.sign({ role }, jwtSecretKey, { expiresIn: "12h" });
-      return { token };
+      return { token: signSession({ role, pid: null }) };
     },
     participantLogin: async (
       _parent: undefined,
@@ -65,8 +61,8 @@ const loginResolver = {
       const validPassword: boolean = password === participant.password;
       if (!validPassword) throw new Error("incorrect password");
 
-      const jwtSecretKey = process.env.JWT_SECRET ?? "";
-      if (!jwtSecretKey) throw new Error("jwt key missing");
+      // signed before recording the login, so a signing failure records nothing
+      const token = signSession({ role: ROLES.PARTICIPANT, pid });
 
       const loggedInToday = await db.loginHistory.findFirst({
         where: {
@@ -83,9 +79,6 @@ const loginResolver = {
 
       await db.loginHistory.create({ data: { pid } });
 
-      const token = jwt.sign({ role: ROLES.PARTICIPANT, pid }, jwtSecretKey, {
-        expiresIn: "12h",
-      });
       return { token };
     },
   },

@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useMutation } from "@apollo/client";
 import { Flex, Text } from "@chakra-ui/react";
 import { ADMIN_LOGIN } from "../../../gql/loginRequests";
-import { verifyRole } from "../../../helpers/verifyRole";
+import useSession from "../../../hooks/useSession";
 import * as ROUTES from "../../../constants/routes";
 import LoadingScreen from "../../../ui/screens/LoadingScreen";
 import { ADMIN, RELIEF } from "../../../constants/roles";
@@ -15,8 +15,7 @@ import OrangeButton from "../../../ui/buttons/OrangeButton";
 export default function AdminLoginPage() {
   const navigate = useNavigate();
 
-  const [loggedIn, setLoggedIn] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const sessionState = useSession([ADMIN, RELIEF]);
   const [error, setError] = useState("");
 
   const [role, setRole] = useState("");
@@ -35,17 +34,6 @@ export default function AdminLoginPage() {
     }
   );
 
-  useEffect(() => {
-    const authenticate = async () => {
-      const isAuthenticated = await verifyRole([ADMIN, RELIEF]);
-      if (isAuthenticated) {
-        setLoggedIn(true);
-      }
-      setLoading(false);
-    };
-    authenticate();
-  }, []);
-
   const handleSubmit = () => {
     setError("");
     if (!role || !password) {
@@ -55,13 +43,18 @@ export default function AdminLoginPage() {
     }
   };
 
-  if (loading) {
+  if (sessionState.status === "loading") {
     return <LoadingScreen />;
   }
 
-  if (loggedIn) {
+  if (sessionState.status === "done" && sessionState.session !== null) {
     return <Navigate to={ROUTES.ADMIN_HOME_PAGE} replace />;
   }
+
+  // The session check only decides whether to skip this page, so if it fails
+  // we still show the form (signing in replaces whatever token is stored).
+  const shownError =
+    error || (sessionState.status === "error" ? sessionState.message : "");
 
   return (
     <Flex
@@ -116,9 +109,9 @@ export default function AdminLoginPage() {
               update_action={setPassword}
             />
 
-            {error && (
+            {shownError && (
               <Text textStyle="b1" fontWeight="600" color="indicate.brightRed">
-                {error}
+                {shownError}
               </Text>
             )}
           </Flex>
