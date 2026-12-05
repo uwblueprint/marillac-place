@@ -56,10 +56,8 @@ export default function AdminRoute({ children }: AdminRouteProps) {
     return <LoadingScreen />;
   }
 
-  if (sessionState.status === "error") {
-    return <ErrorScreen message={sessionState.message} />;
-  }
-
+  // No staff session, or the check failed: the login page shows the form
+  // either way, with the check's error inline.
   if (staffRole === null) {
     return <Navigate to={ADMIN_LOGIN_PAGE} replace />;
   }

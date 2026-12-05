@@ -58,12 +58,11 @@ export default function ParticipantRoute({ children }: ParticipantRouteProps) {
     }
   }, [pid]);
 
-  if (sessionState.status === "done" && pid === null) {
+  // No participant session, or the check failed: the login page shows the
+  // form either way, with the check's error inline.
+  if (sessionState.status !== "loading" && pid === null) {
     return <Navigate to={PARTICIPANTS_LOGIN_PAGE} replace />;
   }
-
-  const sessionError =
-    sessionState.status === "error" ? sessionState.message : "";
 
   return (
     <Flex w="100vw" h="100vh" alignItems="flex-start" justifyContent="center">
@@ -88,8 +87,8 @@ export default function ParticipantRoute({ children }: ParticipantRouteProps) {
           gap="8px"
           bg="background.participant"
         >
-          {sessionError || error ? (
-            <ErrorScreen message={sessionError || error} />
+          {error ? (
+            <ErrorScreen message={error} />
           ) : sessionState.status === "loading" || populatingContext ? (
             <LoadingScreen />
           ) : (

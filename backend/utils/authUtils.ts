@@ -12,9 +12,16 @@ const SESSION_DURATION = "12h";
 // error from this module is a server-side problem and should surface.
 export class InvalidTokenError extends Error {}
 
+// Server-side problems are logged in full here, and clients only get a
+// generic message, so configuration details never reach the browser.
+function serverAuthError(detail: string): Error {
+  console.error(`auth: ${detail}`);
+  return new Error("authentication failed on the server");
+}
+
 export function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
-  if (!secret) throw new Error("JWT_SECRET is not set");
+  if (!secret) throw serverAuthError("JWT_SECRET is not set");
   return secret;
 }
 
@@ -49,27 +56,29 @@ export function verifyToken(token: string): Session {
     if (err instanceof JsonWebTokenError) {
       throw new InvalidTokenError(err.message);
     }
-    throw err;
+    throw serverAuthError(`token verification failed: ${String(err)}`);
   }
 
   // Only signSession holds the key, so a validly signed token with an
   // unexpected shape means the signing side is broken, not that the client is.
   if (typeof payload === "string") {
-    throw new Error("token payload is not an object");
+    throw serverAuthError("token payload is not an object");
   }
   const { role, pid } = payload;
   switch (role) {
     case ROLES.ADMIN:
     case ROLES.RELIEF:
-      if (pid !== undefined) throw new Error(`${role} token must not have pid`);
+      if (pid !== undefined) {
+        throw serverAuthError(`${role} token must not have pid`);
+      }
       return { role, pid: null };
     case ROLES.PARTICIPANT:
       if (!Number.isInteger(pid)) {
-        throw new Error("participant token must have an integer pid");
+        throw serverAuthError("participant token must have an integer pid");
       }
       return { role, pid };
     default:
-      throw new Error(`token has unknown role: ${String(role)}`);
+      throw serverAuthError(`token has unknown role: ${String(role)}`);
   }
 }
 
