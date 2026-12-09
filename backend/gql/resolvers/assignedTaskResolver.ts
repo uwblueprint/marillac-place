@@ -214,10 +214,22 @@ const assignedTaskResolver = {
       }
     ): Promise<AssignedTask> => {
       return db.$transaction(async (transactionClient) => {
-        const assignedTask = await transactionClient.assignedTask.findUnique({
+        let assignedTask = await transactionClient.assignedTask.findUnique({
           where: { aid },
         });
         if (assignedTask === null) throw new Error("assigned task not found");
+
+        if (status === TaskStatus.COMPLETE) {
+          await transactionClient.$queryRaw`
+            SELECT pid FROM participant WHERE pid = ${assignedTask.pid} FOR UPDATE
+          `;
+          assignedTask = await transactionClient.assignedTask.findUnique({
+            where: { aid },
+          });
+          if (assignedTask === null) {
+            throw new Error("assigned task not found");
+          }
+        }
 
         if (assignedTask.status === TaskStatus.COMPLETE) {
           if (status === TaskStatus.COMPLETE) return assignedTask;

@@ -16,13 +16,11 @@ export default async function processEarning(
   });
   if (!participant) throw new Error("participant not found");
 
-  const newBalance = participant.balance + amount;
-  const newEarnings = participant.total_earnings + amount;
-  await transactionClient.participant.update({
+  const updatedParticipant = await transactionClient.participant.update({
     where: { pid },
     data: {
-      balance: newBalance,
-      total_earnings: newEarnings,
+      balance: { increment: amount },
+      total_earnings: { increment: amount },
     },
   });
 
@@ -33,7 +31,7 @@ export default async function processEarning(
   if (
     earningGoal !== null &&
     earningGoal.action !== GoalAction.REACHED &&
-    earningGoal.value <= newEarnings
+    earningGoal.value <= updatedParticipant.total_earnings
   ) {
     await transactionClient.earningGoal.create({
       data: { pid, action: GoalAction.REACHED, value: earningGoal.value },

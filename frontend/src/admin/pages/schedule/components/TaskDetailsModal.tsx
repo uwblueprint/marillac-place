@@ -26,12 +26,14 @@ interface TaskDetailsModalProps {
   task: AssignedTask;
   onClose: () => void;
   refetch: () => void;
+  refetchParticipant: () => void;
 }
 
 export default function TaskDetailsModal({
   task,
   onClose,
   refetch,
+  refetchParticipant,
 }: TaskDetailsModalProps) {
   const [selectedStatus, setSelectedStatus] = useState<TaskStatus>(task.status);
   const [editDetails, setEditDetails] = useState<boolean>(false);
@@ -78,6 +80,9 @@ export default function TaskDetailsModal({
         },
       });
       refetch();
+      if (selectedStatus === TaskStatus.COMPLETE) {
+        refetchParticipant();
+      }
       onClose();
       sendNotification("Task status updated successfully");
     } catch (err: any) {
