@@ -235,6 +235,7 @@ export default function AdminSchedulePage() {
               task={viewTaskDetails}
               onClose={() => setViewTaskDetails(null)}
               refetch={refetchAssignedTasksByWeek}
+              refetchParticipant={refetchParticipantById}
             />
           )}
         </>
