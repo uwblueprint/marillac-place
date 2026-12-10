@@ -5,6 +5,13 @@ import db from "../index";
 import * as random from "./random";
 import { initBadgeLevelProgress } from "../../utils/badgeUtils";
 import { assignTasksToParticipants } from "../../utils/taskUtils";
+import {
+  hashPassword,
+  hashPlaintextParticipantPasswords,
+} from "../../utils/passwordUtils";
+
+// Every mock participant shares this password so they can be logged into locally
+const DEV_PARTICIPANT_PASSWORD = "test123";
 
 async function initDb() {
   const systemBadgeCount = await db.systemBadge.count();
@@ -37,10 +44,11 @@ async function initDb() {
 }
 
 async function generateMockData(seed: any) {
+  const passwordHash = await hashPassword(DEV_PARTICIPANT_PASSWORD);
   const participants = await seed.participant((createMany: any) =>
     createMany(10, (ret: any) => ({
       pid: ret.index + 1,
-      password: random.password(),
+      password: passwordHash,
       room: ret.index + 1,
       arrival: random.date(),
       departure: null,
@@ -69,6 +77,8 @@ const main = async () => {
     await generateMockData(seed);
   } else {
     await initDb();
+    const hashed = await hashPlaintextParticipantPasswords(db);
+    if (hashed > 0) console.log(`Hashed ${hashed} plain text password(s)`);
   }
 };
 

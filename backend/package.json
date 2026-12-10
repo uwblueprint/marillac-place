@@ -6,6 +6,7 @@
   "scripts": {
     "lint": "eslint . --ext .ts,.js",
     "fix": "eslint . --ext .ts,.js --fix",
+    "test": "tsx --test tests/passwordUtils.test.ts tests/participantPasswords.test.ts",
     "postinstall": "npx prisma generate && tsc",
     "start": "npx prisma migrate deploy && npx prisma generate && npx @snaplet/seed sync && npx prisma db seed && if [ \"$NODE_ENV\" = \"production\" ]; then node build/server.js; else nodemon -L; fi"
   },
@@ -24,6 +25,7 @@
     "@types/yamljs": "^0.2.31",
     "apollo-server": "^2.22.2",
     "apollo-server-express": "^2.22.2",
+    "bcryptjs": "2.4.3",
     "cookie-parser": "^1.4.5",
     "cors": "^2.8.5",
     "crypto-js": "^4.2.0",
@@ -57,6 +59,7 @@
     "@faker-js/faker": "^9.8.0",
     "@snaplet/copycat": "^6.0.0",
     "@snaplet/seed": "0.98.0",
+    "@types/bcryptjs": "2.4.6",
     "@types/cookie-parser": "^1.4.2",
     "@types/cors": "^2.8.10",
     "@types/crypto-js": "^4.2.2",
@@ -65,7 +68,7 @@
     "@types/jest": "^26.0.23",
     "@types/jsonwebtoken": "^9.0.9",
     "@types/lodash": "^4.14.168",
-    "@types/node": "^14.14.31",
+    "@types/node": "~18.18.0",
     "@types/node-fetch": "^2.5.8",
     "@types/nodemailer": "^6.4.1",
     "@types/pg": "^7.14.10",
