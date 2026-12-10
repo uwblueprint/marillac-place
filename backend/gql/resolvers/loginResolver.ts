@@ -5,6 +5,7 @@ import { LOGIN } from "../../constants/systemBadges";
 import db from "../../prisma";
 import { updateBadgeLevelProgress } from "../../utils/badgeUtils";
 import { getEndOfDay, getStartOfDay } from "../../utils/dateUtils";
+import { verifyPassword } from "../../utils/passwordUtils";
 
 type LoginResponse = {
   token: string;
@@ -62,7 +63,10 @@ const loginResolver = {
 
       if (!participant) throw new Error("participant not found");
 
-      const validPassword: boolean = password === participant.password;
+      const validPassword: boolean = await verifyPassword(
+        password,
+        participant.password
+      );
       if (!validPassword) throw new Error("incorrect password");
 
       const jwtSecretKey = process.env.JWT_SECRET ?? "";

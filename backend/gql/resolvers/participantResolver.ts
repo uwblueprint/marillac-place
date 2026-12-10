@@ -2,6 +2,7 @@ import { Participant, TaskType } from "@prisma/client";
 import db from "../../prisma";
 import { initBadgeLevelProgress } from "../../utils/badgeUtils";
 import { getEndOfDay } from "../../utils/dateUtils";
+import { hashPassword } from "../../utils/passwordUtils";
 import { assignTasksToParticipants } from "../../utils/taskUtils";
 
 const participantResolver = {
@@ -59,6 +60,8 @@ const participantResolver = {
       });
       if (existingParticipant) throw new Error("participant id already exists");
 
+      if (!password) throw new Error("password cannot be empty");
+
       const arrivalDate = new Date(arrival);
       const validArrival = arrivalDate <= new Date();
       if (!validArrival) throw new Error("arrival is in the future");
@@ -82,7 +85,7 @@ const participantResolver = {
         data: {
           pid,
           room,
-          password,
+          password: await hashPassword(password),
           arrival: arrivalDate,
         },
       });
@@ -111,7 +114,7 @@ const participantResolver = {
       }
     ): Promise<Participant> => {
       const updates: any = {};
-      if (password) updates.password = password;
+      if (password) updates.password = await hashPassword(password);
       if (room) updates.room = room;
       if (arrival) updates.arrival = new Date(arrival);
       if (departure) updates.departure = new Date(departure);
